@@ -28,9 +28,9 @@ const M={
 const load=k=>{try{const v=localStorage.getItem('fc_'+k);if(v)return JSON.parse(v);}catch{}return structuredClone(M[k].d);};
 const save=(k,v)=>{try{localStorage.setItem('fc_'+k,JSON.stringify(v));}catch{message('Penyimpanan browser tidak tersedia.');}};
 
-const top=$('.topbar'),foot=$('.main-footer'),dash=document.createElement('div');
-while(top.nextSibling!==foot)dash.appendChild(top.nextSibling);
-top.after(dash);const view=document.createElement('div');view.className='view';view.hidden=true;dash.after(view);
+const topEl=$('.topbar'),foot=$('.main-footer'),dash=document.createElement('div');
+while(topEl.nextSibling!==foot)dash.appendChild(topEl.nextSibling);
+topEl.after(dash);const view=document.createElement('div');view.className='view';view.hidden=true;dash.after(view);
 const dlg=document.createElement('dialog');dlg.id='dlg';document.body.appendChild(dlg);
 
 function head(t,extra=''){return `<div class="ph"><div><small>MODUL</small><h2>${t}</h2></div><div>${extra}</div></div>`;}
