@@ -4,7 +4,7 @@ const toast=document.getElementById('toast');let timer;
 function message(s){toast.textContent=s;toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2600);}
 document.getElementById('menu').addEventListener('click',()=>document.getElementById('sidebar').classList.toggle('open'));
 document.getElementById('fullscreen').addEventListener('click',async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch{message('Mode layar penuh tidak tersedia.');}});
-document.getElementById('notify').addEventListener('click',()=>message('Belum ada notifikasi pada mode demo.'));
+
 document.getElementById('activity').addEventListener('click',()=>message('Riwayat aktivitas lengkap akan dibuat pada tahap berikutnya.'));
 
 /* ===== Navigasi & modul ===== */
@@ -125,7 +125,8 @@ function applyBrand(){const b=brand();$('.brand b').textContent=b.t;$('.brand sp
 /* --- akun & sandi --- */
 const users=()=>lsj('fc_users',[]);
 const saveUsers=u=>{try{localStorage.setItem('fc_users',JSON.stringify(u));return true;}catch{message('Gagal menyimpan akun.');return false;}};
-const cur=()=>{try{const id=sessionStorage.getItem('fc_session');return users().find(u=>u.id===id&&u.active!==false)||null;}catch{return null;}};
+const sid=()=>{try{return sessionStorage.getItem('fc_session')||localStorage.getItem('fc_remember');}catch{return null;}};
+const cur=()=>{const id=sid();return users().find(u=>u.id===id&&u.active!==false&&!u.pending)||null;};
 const perm=m=>{const u=cur();if(!u)return 0;if(u.role==='Admin')return 2;const d=DEFROLE[u.role]||{};const v=(lsj('fc_roles',{})[u.role]||{})[m];return +(v??d[m]??0);};
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const unhex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
@@ -133,23 +134,111 @@ const newSalt=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
 async function hashPw(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhex(salt),iterations:100000},k,256));}
 async function mkUser(name,username,pw,role){const salt=newSalt();return{id:newId(),name,username,role,salt,hash:await hashPw(pw,salt),active:true};}
 const auth=document.createElement('div');auth.id='auth';auth.hidden=true;document.body.appendChild(auth);
-let fails=0,lockUntil=0;
-const authBox=(id,h,body)=>{auth.hidden=false;auth.innerHTML=`<form class="ac" id="${id}"><h2>${esc(brand().t)} <em>${esc(brand().s)}</em></h2><p class="note">${h}</p>${body}<p class="er" id="ae"></p></form>`;};
-function showLogin(){
- authBox('lf','Masuk untuk melanjutkan','<label>Username<input id="lu" autocomplete="username" required></label><label>Password<input id="lp" type="password" autocomplete="current-password" required></label><button class="btn">Masuk</button>');
+let fails=0,lockUntil=0,stopGalaxy=null;
+const pendingCount=()=>users().filter(u=>u.pending).length;
+const shortAddr=t=>{const p=String(t).split(',').map(z=>z.trim()).filter(Boolean).filter(z=>!/^(kp|kampung|dusun|rt|rw|blok|jl|jalan)\b/i.test(z));return (p.length?p.slice(-2):[String(t).trim()]).join(', ');};
+function destAgg(rows,mode){if(mode==='sembunyi')return[];const m={};rows.forEach(r=>{const t=String(r.tujuan||'').trim();if(!t)return;const k=mode==='lengkap'?t:shortAddr(t),key=k.toLowerCase();(m[key]=m[key]||{name:k,n:0}).n++;});return Object.values(m).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));}
+
+/* Tata surya riwayat perjalanan: matahari = aplikasi, planet = tujuan, ukuran planet = jumlah perjalanan */
+function galaxy(wrap,items,brandTxt){
+ const cv=wrap.querySelector('canvas'),ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return()=>{};
+ const tip=wrap.querySelector('.gt'),ctl=wrap.parentElement,mx=Math.max(1,...items.map(i=>i.n)),tot=items.reduce((a,i)=>a+i.n,0),TAU=Math.PI*2;
+ const caps=[];for(let c=0,i=0;c<items.length;i++){caps.push(3+2*i);c+=3+2*i;}
+ const nr=caps.length,step=nr>1?.54/(nr-1):0,rings=[];let k=0;
+ caps.forEach((cap,i)=>{const r=nr>1?.26+i*step:.5;rings.push(r);for(let j=0;j<cap&&k<items.length;j++,k++){const it=items[k];it.r=r;it.a=(j/cap)*TAU+i*.9;it.w=.32/Math.pow(r,1.5);let h=0;for(const c of it.name)h=(h*31+c.charCodeAt(0))%360;it.hue=h%7===0?38:140+h%70;}});
+ const rMax=rings.length?rings[rings.length-1]:.6,belt=[];
+ for(let i=0;i<130;i++)belt.push({r:rMax+.06+Math.random()*.08,a:Math.random()*TAU,w:.1,y:(Math.random()-.5)*.03,o:.2+Math.random()*.4});
+ const stars=[];for(let i=0;i<90;i++)stars.push({x:Math.random(),y:Math.random(),s:Math.random()*1.4+.3,p:Math.random()*6});
+ const pills=[],mk=(cls,html)=>{const el=document.createElement('div');el.className='gp '+cls;el.innerHTML=html;wrap.appendChild(el);return el;};
+ const sunEl=mk('gb',`<b>${esc(brandTxt)}</b>`);
+ items.slice(0,6).forEach(it=>pills.push({it,el:mk('',`<span>${esc(it.name)}</span><em>${it.n}×</em>`)}));
+ let W=0,H=0,R=0,ry=.35,rx=.55,vy=.0008,zoom=1,paused=false,drag=false,raf=0,last=performance.now(),pls=[];
+ const clamp=(v,a=.5,b=2.6)=>Math.max(a,Math.min(b,v));
+ const resize=()=>{const r=wrap.getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.max(1,W*d);cv.height=Math.max(1,H*d);ctx.setTransform(d,0,0,d,0,0);R=Math.min(W,H)*.46;};
+ resize();let ro=null;if(window.ResizeObserver){ro=new ResizeObserver(resize);ro.observe(wrap);}else addEventListener('resize',resize);
+ const frame=now=>{
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!paused){items.forEach(b=>{b.a+=b.w*dt;});belt.forEach(b=>{b.a+=b.w*dt;});}
+  if(!drag){ry+=vy;vy+=(.0008-vy)*.03;}
+  const cy=Math.cos(ry),sy=Math.sin(ry),cx=Math.cos(rx),sx=Math.sin(rx);
+  const proj=(x,y,z)=>{const x1=x*cy+z*sy,z1=-x*sy+z*cy,y1=y*cx-z1*sx,z2=y*sx+z1*cx,s=zoom/(1-z2*.35);return{x:W/2+x1*R*s,y:H/2+y1*R*s,z:z2,s};};
+  ctx.clearRect(0,0,W,H);
+  stars.forEach(s=>{ctx.globalAlpha=.25+.45*Math.abs(Math.sin(now/1400+s.p));ctx.fillStyle='#d8fff0';ctx.fillRect(s.x*W,s.y*H,s.s,s.s);});
+  ctx.globalAlpha=1;ctx.lineWidth=1;
+  rings.forEach(r=>{ctx.strokeStyle='rgba(140,255,200,.17)';ctx.beginPath();for(let i=0;i<=72;i++){const t=i/72*TAU,p=proj(r*Math.cos(t),0,r*Math.sin(t));i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);}ctx.stroke();});
+  const sc=Math.min(W,H)/540,list=[];
+  belt.forEach(b=>{const p=proj(b.r*Math.cos(b.a),b.y,b.r*Math.sin(b.a));list.push({t:'b',p,o:b.o});});
+  pls=items.map(it=>{const p=proj(it.r*Math.cos(it.a),0,it.r*Math.sin(it.a)),rad=(5+11*Math.sqrt(it.n/mx))*sc*p.s;const o={it,p,rad,sx:p.x,sy:p.y,name:it.name,n:it.n};list.push({t:'p',p,o});return o;});
+  const sp=proj(0,0,0);list.push({t:'s',p:sp});
+  list.sort((a,b)=>a.p.z-b.p.z);
+  list.forEach(e=>{const p=e.p,d=Math.max(0,Math.min(1,(p.z+1)/2));
+   if(e.t==='b'){ctx.globalAlpha=e.o*(.4+.6*d);ctx.fillStyle='#bfe9d6';ctx.fillRect(p.x,p.y,1.6,1.6);}
+   else if(e.t==='p'){const o=e.o,g=ctx.createRadialGradient(p.x-o.rad*.35,p.y-o.rad*.35,o.rad*.1,p.x,p.y,o.rad);g.addColorStop(0,`hsl(${o.it.hue} 85% 82%)`);g.addColorStop(1,`hsl(${o.it.hue} 70% 36%)`);ctx.globalAlpha=.4+.6*d;ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,o.rad,0,TAU);ctx.fill();}
+   else{const rs=60*sc*p.s,g=ctx.createRadialGradient(p.x,p.y,2,p.x,p.y,rs);g.addColorStop(0,'rgba(255,244,180,1)');g.addColorStop(.3,'rgba(255,200,90,.85)');g.addColorStop(1,'rgba(255,160,40,0)');ctx.globalAlpha=1;ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,rs,0,TAU);ctx.fill();}
+  });
+  ctx.globalAlpha=1;
+  sunEl.style.transform=`translate(${sp.x}px,${sp.y}px) translate(-50%,-50%)`;
+  pills.forEach(({it,el})=>{const o=pls[items.indexOf(it)],d=Math.max(0,Math.min(1,(o.p.z+1)/2));el.style.transform=`translate(${o.sx}px,${o.sy-o.rad-16}px) translate(-50%,-50%) scale(${.85+.2*d})`;el.style.opacity=.25+.75*d;el.style.zIndex=Math.round(d*10);});
+  raf=requestAnimationFrame(frame);};
+ raf=requestAnimationFrame(frame);
+ const hit=(e,tap)=>{const r=wrap.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;let best=null,bd=1e9;
+  pls.forEach(b=>{const d=Math.hypot(b.sx-px,b.sy-py);if(d<b.rad+10&&d<bd){bd=d;best=b;}});
+  if(best){tip.hidden=false;tip.innerHTML=`<b>${esc(best.name)}</b><span>${best.n} riwayat perjalanan · ${pct(best.n,tot)} dari seluruh perjalanan</span>`;const w=tip.offsetWidth||180;tip.style.transform=`translate(${Math.max(4,Math.min(W-w-4,best.sx-w/2))}px,${Math.max(4,best.sy-best.rad-62)}px)`;}else if(tap||!drag)tip.hidden=true;};
+ const ptrs=new Map();let moved=0,pinch0=0;
+ wrap.onpointerdown=e=>{try{wrap.setPointerCapture(e.pointerId);}catch{}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);}drag=true;};
+ wrap.onpointermove=e=>{
+  if(ptrs.has(e.pointerId)){const p=ptrs.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+   if(ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0)zoom=clamp(zoom*d/pinch0);pinch0=d;}
+   else{ry+=dx*.007;vy=dx*.007;rx=clamp(rx+dy*.006,.05,1.45);}
+  }else hit(e,false);};
+ wrap.onpointerup=wrap.onpointercancel=e=>{if(ptrs.size===1&&moved<6)hit(e,true);ptrs.delete(e.pointerId);if(!ptrs.size)drag=false;};
+ wrap.onpointerleave=()=>{if(!drag)tip.hidden=true;};
+ const wheel=e=>{e.preventDefault();zoom=clamp(zoom*(e.deltaY<0?1.1:.91));};wrap.addEventListener('wheel',wheel,{passive:false});
+ const q=s=>ctl.querySelector(s);
+ q('#gpz').onclick=()=>{paused=!paused;q('#gpz').textContent=paused?'▶ Lanjut':'⏸ Jeda';};
+ q('#gzi').onclick=()=>{zoom=clamp(zoom*1.2);};q('#gzo').onclick=()=>{zoom=clamp(zoom/1.2);};
+ q('#grs').onclick=()=>{ry=.35;rx=.55;zoom=1;vy=.0008;tip.hidden=true;};
+ return()=>{cancelAnimationFrame(raf);if(ro)ro.disconnect();else removeEventListener('resize',resize);wrap.removeEventListener('wheel',wheel);};
+}
+
+function authShow(card){
+ if(!$('#gw')){if(stopGalaxy)stopGalaxy();
+  const mode=lsj('fc_loginaddr','ringkas'),tr=load('ambulance'),ag=destAgg(tr,mode);
+  auth.hidden=false;
+  auth.innerHTML=`<div class="lw"><section class="ll"><div class="gw" id="gw"><canvas></canvas><div class="gt" hidden></div></div><div class="gc"><button type="button" id="gpz">⏸ Jeda</button><button type="button" id="gzi" aria-label="Perbesar">＋</button><button type="button" id="gzo" aria-label="Perkecil">－</button><button type="button" id="grs">↺ Atur ulang</button></div><p class="gh">Seret untuk memutar · gulir atau cubit untuk zoom · ketuk planet untuk detail</p><p class="ltag"><i></i>MANAGEMENT DATA JENAZAH DAN AMBULANCE</p><h1 class="lh">Layanan jenazah<br>dengan data<br>lebih teratur</h1><p class="lst">${nf(tr.length)} riwayat perjalanan${mode==='sembunyi'?'':' · '+nf(ag.length)+' tujuan tercatat'}</p></section><section class="lcard" id="lcd"></section></div>`;
+  stopGalaxy=galaxy($('#gw'),ag,brand().t);}
+ $('#lcd').innerHTML=card;}
+const er=(t,c)=>{const el=$('#ae');if(el){el.textContent=t;el.className='er'+(c?' '+c:'');}};
+function showLogin(msg,cls){
+ authShow(`<small class="lk">AKUN ${esc(brand().t)}</small><h2>Masuk ke akun Anda</h2><p class="ls">Gunakan username dan kata sandi untuk membuka aplikasi.</p><form id="lf"><label>Username<div class="fi"><span>@</span><input id="lu" autocomplete="username" required></div></label><label>Kata sandi<div class="fi"><span>•</span><input id="lp" type="password" autocomplete="current-password" required><button type="button" class="eye" id="lv">Lihat</button></div></label><div class="lrow"><label class="ck"><input type="checkbox" id="lr"> Ingat perangkat ini</label><a href="#" id="lq">Lupa kata sandi?</a></div><p class="er" id="ae"></p><button class="lbtn">Masuk ke aplikasi <span>→</span></button></form><div class="lfoot"><b>AKSES PENGELOLAAN</b><span>Gunakan akun yang terdaftar pada aplikasi ini.</span></div><p class="lsw">Belum punya akun? <a href="#" id="go-reg">Daftar akun baru</a></p>`);
+ if(msg)er(msg,cls);
+ $('#lv').onclick=()=>{const p=$('#lp'),s=p.type==='password';p.type=s?'text':'password';$('#lv').textContent=s?'Sembunyi':'Lihat';};
+ $('#lq').onclick=e=>{e.preventDefault();er('Hubungi Admin untuk mereset password Anda (Pengaturan → Pengguna → Reset password).','info');};
+ $('#go-reg').onclick=e=>{e.preventDefault();showRegister();};
  $('#lf').onsubmit=async e=>{e.preventDefault();
-  if(Date.now()<lockUntil){$('#ae').textContent='Terlalu banyak percobaan. Tunggu 30 detik lalu coba lagi.';return;}
+  if(Date.now()<lockUntil){er('Terlalu banyak percobaan. Tunggu 30 detik lalu coba lagi.');return;}
   const un=$('#lu').value.trim().toLowerCase(),u=users().find(x=>x.username.toLowerCase()===un);let ok=false;
-  try{ok=!!u&&u.active!==false&&await hashPw($('#lp').value,u.salt)===u.hash;}catch{$('#ae').textContent='Browser tidak mendukung enkripsi sandi (buka lewat alamat https).';return;}
-  if(!ok){if(++fails>=5){lockUntil=Date.now()+30000;fails=0;}$('#ae').textContent='Username atau password salah.';return;}
-  fails=0;sessionStorage.setItem('fc_session',u.id);start();};
- $('#lu').focus();}
+  try{ok=!!u&&await hashPw($('#lp').value,u.salt)===u.hash;}catch{er('Browser tidak mendukung enkripsi sandi (buka lewat alamat https).');return;}
+  if(!ok){if(++fails>=5){lockUntil=Date.now()+30000;fails=0;}er('Username atau password salah.');return;}
+  if(u.pending){er('Akun Anda masih menunggu persetujuan Admin, jadi belum bisa dipakai.','info');return;}
+  if(u.active===false){er('Akun Anda dinonaktifkan. Hubungi Admin.');return;}
+  fails=0;try{sessionStorage.setItem('fc_session',u.id);if($('#lr').checked)localStorage.setItem('fc_remember',u.id);else localStorage.removeItem('fc_remember');}catch{}start();};
+ if(innerWidth>900)$('#lu').focus();}
+function showRegister(){
+ authShow(`<small class="lk">AKUN BARU</small><h2>Daftar akun</h2><p class="ls">Akun baru baru bisa dipakai setelah disetujui Admin.</p><form id="rg"><label>Nama lengkap<div class="fi"><input id="rn" required></div></label><label>Username<div class="fi"><span>@</span><input id="ru" required pattern="[A-Za-z0-9._]{3,}" title="Minimal 3 karakter: huruf, angka, titik, garis bawah" autocomplete="username"></div></label><label>Peran yang diajukan<div class="fi"><select id="rr">${ROLES.slice(1).map(r=>`<option>${r}</option>`).join('')}</select></div></label><label>Kata sandi (minimal 6 karakter)<div class="fi"><input id="r1" type="password" minlength="6" required autocomplete="new-password"></div></label><label>Ulangi kata sandi<div class="fi"><input id="r2" type="password" required autocomplete="new-password"></div></label><p class="er" id="ae"></p><button class="lbtn">Kirim permintaan akun <span>→</span></button></form><p class="lsw">Sudah punya akun? <a href="#" id="go-login">Masuk</a></p>`);
+ $('#go-login').onclick=e=>{e.preventDefault();showLogin();};
+ $('#rg').onsubmit=async e=>{e.preventDefault();const un=$('#ru').value.trim();
+  if($('#r1').value!==$('#r2').value){er('Password tidak sama.');return;}
+  const U=users();if(U.some(z=>z.username.toLowerCase()===un.toLowerCase())){er('Username sudah dipakai.');return;}
+  try{const u=await mkUser($('#rn').value.trim(),un,$('#r1').value,$('#rr').value);u.active=false;u.pending=true;u.requested=new Date().toISOString();U.push(u);if(!saveUsers(U))return;}catch{er('Browser tidak mendukung enkripsi sandi (buka lewat alamat https).');return;}
+  showLogin('Permintaan akun terkirim. Akun baru bisa dipakai setelah disetujui Admin.','ok');};
+ if(innerWidth>900)$('#rn').focus();}
 function showSetup(){
- authBox('sf','Pertama kali dipakai: buat akun Admin. Akun hanya tersimpan di browser ini.','<label>Nama lengkap<input id="sn" required></label><label>Username<input id="su" required pattern="[A-Za-z0-9._-]{3,}" title="Minimal 3 karakter: huruf, angka, titik, strip"></label><label>Password (minimal 6 karakter)<input id="s1" type="password" minlength="6" required></label><label>Ulangi password<input id="s2" type="password" required></label><button class="btn">Buat akun Admin</button>');
- $('#sf').onsubmit=async e=>{e.preventDefault();if($('#s1').value!==$('#s2').value){$('#ae').textContent='Password tidak sama.';return;}
-  try{const u=await mkUser($('#sn').value.trim(),$('#su').value.trim(),$('#s1').value,'Admin');if(!saveUsers([u]))return;sessionStorage.setItem('fc_session',u.id);start();}catch{$('#ae').textContent='Browser tidak mendukung enkripsi sandi (buka lewat alamat https).';}};
- $('#sn').focus();}
-function logout(){try{sessionStorage.removeItem('fc_session');}catch{}location.reload();}
+ authShow(`<small class="lk">PERTAMA KALI DIPAKAI</small><h2>Buat akun Admin</h2><p class="ls">Akun ini mengelola pengguna dan menyetujui pendaftaran. Akun hanya tersimpan di browser ini.</p><form id="sf"><label>Nama lengkap<div class="fi"><input id="sn" required></div></label><label>Username<div class="fi"><span>@</span><input id="su" required pattern="[A-Za-z0-9._]{3,}" title="Minimal 3 karakter: huruf, angka, titik, garis bawah"></div></label><label>Kata sandi (minimal 6 karakter)<div class="fi"><input id="s1" type="password" minlength="6" required></div></label><label>Ulangi kata sandi<div class="fi"><input id="s2" type="password" required></div></label><p class="er" id="ae"></p><button class="lbtn">Buat akun Admin <span>→</span></button></form>`);
+ $('#sf').onsubmit=async e=>{e.preventDefault();if($('#s1').value!==$('#s2').value){er('Password tidak sama.');return;}
+  try{const u=await mkUser($('#sn').value.trim(),$('#su').value.trim(),$('#s1').value,'Admin');if(!saveUsers([u]))return;sessionStorage.setItem('fc_session',u.id);start();}catch{er('Browser tidak mendukung enkripsi sandi (buka lewat alamat https).');}};
+ if(innerWidth>900)$('#sn').focus();}
+function logout(){try{sessionStorage.removeItem('fc_session');localStorage.removeItem('fc_remember');}catch{}location.reload();}
 function akun(){const u=cur();dlg.className='';
  dlg.innerHTML=`<form class="fm" id="ak"><h3>Akun saya</h3><p>${esc(u.name)} · ${esc(u.role)} (@${esc(u.username)})</p><label>Password lama<input type="password" id="po" required></label><label>Password baru (minimal 6)<input type="password" id="pn" minlength="6" required></label><label>Ulangi password baru<input type="password" id="pk" required></label><div class="row"><button type="button" class="alt" id="cx">Tutup</button><button type="button" class="alt" id="lo2">Keluar</button><button>Ganti password</button></div></form>`;
  $('#cx').onclick=()=>dlg.close();$('#lo2').onclick=logout;
@@ -160,9 +249,11 @@ function akun(){const u=cur();dlg.className='';
 const askPw=t=>new Promise(res=>{dlg.className='';dlg.innerHTML=`<form class="fm" id="pw"><h3>${esc(t)}</h3><label>Password baru (minimal 6)<input type="password" id="pw1" minlength="6" required></label><div class="row"><button type="button" class="alt" id="cx">Batal</button><button>Simpan</button></div></form>`;
  let done=false;$('#cx').onclick=()=>dlg.close();dlg.onclose=()=>{if(!done)res(null);};$('#pw').onsubmit=e=>{e.preventDefault();done=true;res($('#pw1').value);dlg.close();};dlg.showModal();});
 
-function setUser(){const u=cur(),el=$('.user');el.textContent='◉　'+(u?u.name+' ('+u.role+')':'Petugas')+'　⌄';el.onclick=()=>{if(cur())akun();};}
+function setUser(){const u=cur(),el=$('.user');el.textContent='◉　'+(u?u.name+' ('+u.role+')':'Petugas')+'　⌄';el.onclick=()=>{if(cur())akun();};
+ const pc=u&&u.role==='Admin'?pendingCount():0,sp=$('#notify sup');sp.textContent=pc;sp.hidden=!pc;
+ $('#notify').onclick=()=>{if(pc){stab='pengguna';if(location.hash==='#pengaturan')route();else location.hash='#pengaturan';}else message('Tidak ada notifikasi baru.');};}
 function navExtra(){const n=$('.sidebar nav');if($('#lo'))return;n.insertAdjacentHTML('beforeend','<a href="#akun" id="ak2">◉　Akun Saya</a><a href="#keluar" id="lo">⏻　Keluar</a>');$('#ak2').onclick=e=>{e.preventDefault();akun();};$('#lo').onclick=e=>{e.preventDefault();logout();};}
-function start(){auth.hidden=true;auth.innerHTML='';setUser();navExtra();route();}
+function start(){if(stopGalaxy){stopGalaxy();stopGalaxy=null;}auth.hidden=true;auth.innerHTML='';setUser();navExtra();route();const pc=pendingCount();if(pc&&cur().role==='Admin')message(pc+' permintaan akun menunggu persetujuan Anda.');}
 function boot(){applyBrand();if(!users().length){showSetup();return;}if(cur())start();else showLogin();}
 
 /* --- Pengaturan --- */
@@ -172,12 +263,12 @@ const TABS=[['umum','Umum'],['pilihan','Daftar Pilihan'],['tujuan','Tujuan Perja
 function pengaturan(){
  const adm=cur().role==='Admin',tabs=TABS.filter(t=>adm||!ADM.includes(t[0]));
  if(!tabs.some(t=>t[0]===stab))stab='umum';
- view.innerHTML=head('Pengaturan')+`<div class="tabs">${tabs.map(t=>`<button class="tbt ${t[0]===stab?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div class="panel set2" id="sp"></div>`;
+ view.innerHTML=head('Pengaturan')+`<div class="tabs">${tabs.map(t=>`<button class="tbt ${t[0]===stab?'on':''}" data-t="${t[0]}">${t[1]+(t[0]==='pengguna'&&pendingCount()?' ('+pendingCount()+')':'')}</button>`).join('')}</div><div class="panel set2" id="sp"></div>`;
  view.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b){stab=b.dataset.t;pengaturan();}};
  ST[stab]();}
 const ST={
- umum(){const b=brand();spEl().innerHTML=`<label>Judul aplikasi (sidebar)<br><input id="bt" value="${esc(b.t)}"></label><label>Subjudul<br><input id="bs" value="${esc(b.s)}"></label><label>Jam akhir Shift 1 (untuk menghitung lama lembur)<br><input id="sh" type="time" value="${esc(lsj('fc_shift','14:00'))}"></label><button class="btn" id="sv">Simpan</button>`;
-  $('#sv').onclick=()=>{try{localStorage.setItem('fc_brand',JSON.stringify({t:$('#bt').value.trim()||'FORENSIC',s:$('#bs').value.trim()}));localStorage.setItem('fc_shift',JSON.stringify($('#sh').value||'14:00'));}catch{message('Gagal menyimpan.');return;}applyBrand();message('Pengaturan disimpan.');};},
+ umum(){const b=brand();spEl().innerHTML=`<label>Judul aplikasi (sidebar)<br><input id="bt" value="${esc(b.t)}"></label><label>Subjudul<br><input id="bs" value="${esc(b.s)}"></label><label>Nama tujuan di layar login<br><select id="la">${[['ringkas','Ringkas (kelurahan/kecamatan saja)'],['lengkap','Lengkap (alamat penuh)'],['sembunyi','Sembunyikan nama tujuan']].map(([v,l])=>`<option value="${v}" ${lsj('fc_loginaddr','ringkas')===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Jam akhir Shift 1 (untuk menghitung lama lembur)<br><input id="sh" type="time" value="${esc(lsj('fc_shift','14:00'))}"></label><button class="btn" id="sv">Simpan</button>`;
+  $('#sv').onclick=()=>{try{localStorage.setItem('fc_brand',JSON.stringify({t:$('#bt').value.trim()||'FORENSIC',s:$('#bs').value.trim()}));localStorage.setItem('fc_shift',JSON.stringify($('#sh').value||'14:00'));localStorage.setItem('fc_loginaddr',JSON.stringify($('#la').value));}catch{message('Gagal menyimpan.');return;}applyBrand();message('Pengaturan disimpan.');};},
  pilihan(){
   const cfg=[['dok','Dokter (saran nama)',dokter()],['kend','Kendaraan ambulance (satu per baris: Plat | Tipe)',kend().map(v=>v.p+' | '+v.t)],['sop','Pengemudi ambulance',sopir()],['asal','Asal ruangan (Data Jenazah)',LST('asal')],['pulang','Pulang menggunakan (Data Jenazah)',LST('pulang')],['bayar','Cara pembayaran (Data Jenazah)',LST('bayar')],['agama','Agama',LST('agama')],['ket','Keterangan perjalanan (Ambulance)',LST('ket')],['ambbayar','Jaminan / cara bayar (Ambulance)',LST('ambbayar')]];
   spEl().innerHTML=`<p class="note">Satu pilihan per baris. Pilihan yang dipakai dashboard (BPJS, Umum, Antar Jenazah, Rujukan, Amprah darah/antar sampel) selalu otomatis ada.</p><div class="g2f">${cfg.map(c=>`<label>${c[1]}<br><textarea data-l="${c[0]}" rows="5">${esc(c[2].join('\n'))}</textarea></label>`).join('')}</div><button class="btn" id="sv">Simpan</button>`;
@@ -203,12 +294,16 @@ const ST={
    if(n!==old&&T[n]!==undefined){message('Tujuan dengan nama itu sudah ada.');return;}
    delete T[old];T[n]=k;if(saveT(T)){draw();message('Tujuan diperbarui.');}};},
  pengguna(){
-  const U=users(),me=cur(),ok=()=>U.some(z=>z.role==='Admin'&&z.active!==false);
-  spEl().innerHTML=`<h3>Tambah pengguna</h3><form id="nu" class="uf"><input id="un" placeholder="Nama lengkap" required><input id="uu" placeholder="Username" required pattern="[A-Za-z0-9._-]{3,}" title="Minimal 3 karakter: huruf, angka, titik, strip"><input id="up" type="password" placeholder="Password (min. 6)" minlength="6" required><select id="ur">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select><button class="btn">+ Tambah</button></form><div class="tw"><table><thead><tr><th>NAMA</th><th>USERNAME</th><th>HAK AKSES</th><th>AKTIF</th><th></th></tr></thead><tbody id="ut">${U.map(u=>{const s=u.id===me.id;return `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td><select data-r="${u.id}" ${s?'disabled':''}>${ROLES.map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td><td><input type="checkbox" data-a="${u.id}" ${u.active!==false?'checked':''} ${s?'disabled':''}></td><td class="act"><button data-p="${u.id}">Reset password</button>${s?'':`<button data-x="${u.id}">Hapus</button>`}</td></tr>`;}).join('')}</tbody></table></div><p class="note">Hak akses tiap peran diatur di tab Hak Akses. Akun Anda sendiri tidak bisa diubah atau dihapus dari sini.</p>`;
+  const U=users(),me=cur(),ok=()=>U.some(z=>z.role==='Admin'&&z.active!==false&&!z.pending);
+  const pend=U.filter(z=>z.pending),pendHtml=pend.length?`<h3>Permintaan akun menunggu persetujuan (${pend.length})</h3><div class="tw"><table><thead><tr><th>NAMA</th><th>USERNAME</th><th>DIAJUKAN</th><th>PERAN</th><th></th></tr></thead><tbody id="pt">${pend.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(String(u.requested||'').slice(0,10))}</td><td><select data-pr="${u.id}">${ROLES.map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td><td class="act"><button data-ok="${u.id}">Setujui</button><button data-no="${u.id}">Tolak</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Tidak ada permintaan akun yang menunggu persetujuan.</p>';
+  spEl().innerHTML=pendHtml+`<h3>Tambah pengguna</h3><form id="nu" class="uf"><input id="un" placeholder="Nama lengkap" required><input id="uu" placeholder="Username" required pattern="[A-Za-z0-9._]{3,}" title="Minimal 3 karakter: huruf, angka, titik, garis bawah"><input id="up" type="password" placeholder="Password (min. 6)" minlength="6" required><select id="ur">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select><button class="btn">+ Tambah</button></form><div class="tw"><table><thead><tr><th>NAMA</th><th>USERNAME</th><th>HAK AKSES</th><th>AKTIF</th><th></th></tr></thead><tbody id="ut">${U.filter(z=>!z.pending).map(u=>{const s=u.id===me.id;return `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td><select data-r="${u.id}" ${s?'disabled':''}>${ROLES.map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td><td><input type="checkbox" data-a="${u.id}" ${u.active!==false?'checked':''} ${s?'disabled':''}></td><td class="act"><button data-p="${u.id}">Reset password</button>${s?'':`<button data-x="${u.id}">Hapus</button>`}</td></tr>`;}).join('')}</tbody></table></div><p class="note">Hak akses tiap peran diatur di tab Hak Akses. Akun Anda sendiri tidak bisa diubah atau dihapus dari sini.</p>`;
   $('#nu').onsubmit=async e=>{e.preventDefault();const un=$('#uu').value.trim();
    if(U.some(z=>z.username.toLowerCase()===un.toLowerCase())){message('Username sudah dipakai.');return;}
    try{U.push(await mkUser($('#un').value.trim(),un,$('#up').value,$('#ur').value));}catch{message('Browser tidak mendukung enkripsi sandi.');return;}
    if(saveUsers(U)){message('Pengguna ditambahkan.');ST.pengguna();}};
+  if($('#pt'))$('#pt').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.ok){const x=U.find(z=>z.id===b.dataset.ok);x.role=$('#pt').querySelector(`[data-pr="${x.id}"]`).value;x.pending=false;x.active=true;delete x.requested;if(saveUsers(U)){message('Akun '+x.name+' disetujui sebagai '+x.role+'.');setUser();ST.pengguna();}}
+   else if(b.dataset.no){const x=U.find(z=>z.id===b.dataset.no);if(!confirm('Tolak dan hapus permintaan dari '+x.name+'?'))return;U.splice(U.indexOf(x),1);if(saveUsers(U)){message('Permintaan ditolak.');setUser();ST.pengguna();}}};
   $('#ut').onchange=e=>{const t=e.target,x=U.find(z=>z.id===(t.dataset.r||t.dataset.a));if(!x)return;
    if(t.dataset.r)x.role=t.value;else x.active=t.checked;
    if(!ok()){message('Harus ada minimal satu Admin yang aktif.');ST.pengguna();return;}
@@ -224,12 +319,12 @@ const ST={
   $('#sd').onclick=()=>{if(confirm('Kembalikan hak akses ke pengaturan bawaan?')){try{localStorage.removeItem('fc_roles');}catch{}ST.akses();message('Hak akses dikembalikan.');}};},
  data(){
   spEl().innerHTML=`<h3>Cadangan data</h3><p class="note">Cadangan berisi seluruh data, pengaturan, dan akun pengguna (password tersimpan dalam bentuk sandi acak/hash). Foto belum ikut tercadangkan. Simpan file ini di tempat aman.</p><div class="uf"><button class="btn" id="bk">Unduh cadangan (.json)</button><label class="btn alt" style="cursor:pointer">Pulihkan dari file<input type="file" id="rf" accept="application/json,.json" hidden></label></div><hr style="border-color:#245b3e;width:100%"><h3>Reset</h3><p class="note">Mengembalikan data Data Jenazah, Pemulasaran, Ambulance, dan Inventaris ke data contoh. Akun dan pengaturan tidak berubah.</p><button class="btn danger" id="rs">Reset data modul ke contoh</button>`;
-  $('#bk').onclick=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('fc_'))o[k]=localStorage.getItem(k);}
+  $('#bk').onclick=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('fc_')&&k!=='fc_remember')o[k]=localStorage.getItem(k);}
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='cadangan-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);};
   $('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let o;try{o=JSON.parse(await f.text());}catch{message('File bukan cadangan yang valid.');return;}
    const ks=o&&typeof o==='object'?Object.keys(o):[];if(!ks.length||ks.some(k=>!k.startsWith('fc_'))||!o.fc_users){message('File ini bukan cadangan aplikasi.');return;}
    if(!confirm('Pulihkan cadangan? Semua data, pengaturan, dan akun saat ini akan DIGANTI, lalu Anda harus masuk ulang.'))return;
-   try{Object.keys(localStorage).filter(k=>k.startsWith('fc_')).forEach(k=>localStorage.removeItem(k));ks.forEach(k=>localStorage.setItem(k,String(o[k])));sessionStorage.removeItem('fc_session');}catch{message('Gagal memulihkan.');return;}
+   try{Object.keys(localStorage).filter(k=>k.startsWith('fc_')).forEach(k=>localStorage.removeItem(k));ks.filter(k=>k!=='fc_remember').forEach(k=>localStorage.setItem(k,String(o[k])));sessionStorage.removeItem('fc_session');}catch{message('Gagal memulihkan.');return;}
    location.reload();};
   $('#rs').onclick=()=>{if(confirm('Hapus semua data buatan Anda dan kembalikan data contoh?')){Object.keys(M).forEach(k=>{try{localStorage.removeItem('fc_'+k);}catch{}});try{localStorage.removeItem('fc_mobil');}catch{}fotoClear();message('Data direset.');}};}
 };
