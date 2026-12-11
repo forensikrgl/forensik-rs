@@ -119,8 +119,8 @@ const DEFL={asal:['IGD','ICU','Rawat Inap','Poliklinik','Kamar Operasi','Perinat
 const REQL={bayar:['BPJS','Umum'],ket:['Antar Jenazah','Rujukan','Amprah darah/antar sampel'],ambbayar:['BPJS','Umum']};
 const OPTN={agama:1,asal:1,pulang:1,bayar:1};
 const LST=n=>{const v=lsj('fc_lst',{})[n],a=Array.isArray(v)&&v.length?v:DEFL[n];return [...(REQL[n]||[]).filter(r=>!a.includes(r)),...a];};
-const brand=()=>lsj('fc_brand',{t:'FORENSIK',s:'RS'});
-function applyBrand(){const el=$('.brand');if(el){el.querySelector('b').textContent='FORENSIK';el.querySelector('span').textContent='RS';}document.title='FORENSIK RS';}
+const brand=()=>({t:'FORENSIK RS',s:''});
+function applyBrand(){ $('.brand b').textContent='FORENSIK RS'; $('.brand span').textContent=''; document.title='FORENSIK RS'; }
 
 /* --- akun & sandi --- */
 const users=()=>lsj('fc_users',[]);
@@ -202,44 +202,17 @@ function galaxy(wrap,items,brandTxt){
 }
 
 function authShow(card){
- if(!$('#lcd')){
-  if(stopGalaxy){stopGalaxy();stopGalaxy=null;}
+ if(!$('#gw')){if(stopGalaxy)stopGalaxy();
+  const mode=lsj('fc_loginaddr','ringkas'),tr=load('ambulance'),ag=destAgg(tr,mode);
   auth.hidden=false;
-  auth.innerHTML=`<div class="lw">
-   <section class="ll">
-    <div class="med-bg" aria-hidden="true">
-     <div class="med-cross cross-a">+</div><div class="med-cross cross-b">+</div>
-     <svg class="dna-art" viewBox="0 0 180 520" aria-hidden="true"><path d="M28 0 C155 90 25 170 150 260 S25 430 150 520" /><path d="M150 0 C25 90 155 170 28 260 S155 430 28 520"/><g>
-     <path d="M45 18L132 18 M33 58L143 58 M28 98L150 98 M34 138L145 138 M49 178L130 178 M66 218L113 218 M66 258L113 258 M49 298L130 298 M34 338L145 338 M28 378L150 378 M33 418L143 418 M45 458L132 458 M62 498L115 498"/>
-     </g></svg>
-     <div class="scan-lines"></div>
-    </div>
-    <div class="hero-emblem">
-     <span class="emblem-star">★</span>
-     <div class="shield"><span>✚</span><small>MEDICAL</small></div>
-     <div class="laurel">❧　❧</div>
-    </div>
-    <div class="brand-hero"><span>FORENSIK</span> <em>RS</em></div>
-    <div class="ecg-line"><svg viewBox="0 0 620 80" preserveAspectRatio="none"><path d="M0 42 H180 L205 42 L220 18 L235 63 L252 5 L270 70 L288 42 H620"/></svg></div>
-    <div class="hospital-art" aria-hidden="true">
-     <div class="hospital-top"><b>✚</b><span>RUMAH SAKIT</span></div>
-     <div class="hospital-wing wing-left"></div><div class="hospital-wing wing-right"></div>
-     <div class="hospital-entrance"></div><div class="hospital-ground"></div>
-    </div>
-    <div class="fingerprint-art" aria-hidden="true"><span>◉</span><small>IDENTIFIKASI DIGITAL</small></div>
-    <div class="hero-caption"><i></i> SISTEM INFORMASI FORENSIK MEDIS <i></i></div>
-    <p class="hero-sub">Profesional · Akurat · Terpercaya</p>
-   </section>
-   <section class="lcard" id="lcd"></section>
-  </div>`;
- }
- $('#lcd').innerHTML=card;
-}
+  auth.innerHTML=`<div class="lw"><section class="ll"><div class="gw" id="gw"><canvas></canvas><div class="gt" hidden></div></div><div class="gc"><button type="button" id="gpz">⏸ Jeda</button><button type="button" id="gzi" aria-label="Perbesar">＋</button><button type="button" id="gzo" aria-label="Perkecil">－</button><button type="button" id="grs">↺ Atur ulang</button></div><p class="gh">Seret untuk memutar · gulir atau cubit untuk zoom · ketuk planet untuk detail</p><p class="ltag"><i></i>MANAGEMENT DATA JENAZAH DAN AMBULANCE</p><h1 class="lh">Layanan jenazah<br>dengan data<br>lebih teratur</h1><p class="lst">${nf(tr.length)} riwayat perjalanan${mode==='sembunyi'?'':' · '+nf(ag.length)+' tujuan tercatat'}</p></section><section class="lcard" id="lcd"></section></div>`;
+  stopGalaxy=galaxy($('#gw'),ag,brand().t);}
+ $('#lcd').innerHTML=card;}
 const er=(t,c)=>{const el=$('#ae');if(el){el.textContent=t;el.className='er'+(c?' '+c:'');}};
 function showLogin(msg,cls){
- authShow(`<div class="login-heading"><div class="user-orb"><span>♟</span><i></i></div><small class="lk">AKSES SISTEM</small><h2>Selamat Datang</h2><p class="ls">Masuk untuk melanjutkan ke sistem FORENSIK RS.</p></div><form id="lf"><label>Username<div class="fi"><span class="field-icon">♟</span><input id="lu" autocomplete="username" placeholder="Masukkan username" required></div></label><label>Password<div class="fi"><span class="field-icon">▣</span><input id="lp" type="password" autocomplete="current-password" placeholder="Masukkan password" required><button type="button" class="eye" id="lv" aria-label="Tampilkan password">◉</button></div></label><div class="lrow"><label class="ck"><input type="checkbox" id="lr"> Ingat perangkat ini</label><a href="#" id="lq">Lupa password?</a></div><p class="er" id="ae"></p><button class="lbtn"><span>⇥</span> Masuk <b>→</b></button></form><div class="login-divider"><span>atau</span></div><div class="lfoot"><span>PROFESIONAL • AKURAT • TERPERCAYA</span></div><p class="lsw">Belum punya akun? <a href="#" id="go-reg">Daftar akun baru</a></p>`);
+ authShow(`<small class="lk">AKUN ${esc(brand().t)}</small><h2>Masuk ke akun Anda</h2><p class="ls">Gunakan username dan kata sandi untuk membuka aplikasi.</p><form id="lf"><label>Username<div class="fi"><span>@</span><input id="lu" autocomplete="username" placeholder="Username" required></div></label><label>Kata sandi<div class="fi"><span>•</span><input id="lp" type="password" autocomplete="current-password" placeholder="Password" required><button type="button" class="eye" id="lv">Lihat</button></div></label><div class="lrow"><label class="ck"><input type="checkbox" id="lr"> Ingat perangkat ini</label><a href="#" id="lq">Lupa kata sandi?</a></div><p class="er" id="ae"></p><button class="lbtn">Masuk ke aplikasi <span>→</span></button></form><div class="lfoot"><b>AKSES PENGELOLAAN</b><span>Gunakan akun yang terdaftar pada aplikasi ini.</span></div><p class="lsw">Belum punya akun? <a href="#" id="go-reg">Daftar akun baru</a></p>`);
  if(msg)er(msg,cls);
- $('#lv').onclick=()=>{const p=$('#lp'),s=p.type==='password';p.type=s?'text':'password';$('#lv').textContent=s?'⊘':'◉';$('#lv').setAttribute('aria-label',s?'Sembunyikan password':'Tampilkan password');};
+ $('#lv').onclick=()=>{const p=$('#lp'),s=p.type==='password';p.type=s?'text':'password';$('#lv').textContent=s?'Sembunyi':'Lihat';};
  $('#lq').onclick=e=>{e.preventDefault();er('Hubungi Admin untuk mereset password Anda (Pengaturan → Pengguna → Reset password).','info');};
  $('#go-reg').onclick=e=>{e.preventDefault();showRegister();};
  $('#lf').onsubmit=async e=>{e.preventDefault();
