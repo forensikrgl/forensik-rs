@@ -119,8 +119,8 @@ const DEFL={asal:['IGD','ICU','Rawat Inap','Poliklinik','Kamar Operasi','Perinat
 const REQL={bayar:['BPJS','Umum'],ket:['Antar Jenazah','Rujukan','Amprah darah/antar sampel'],ambbayar:['BPJS','Umum']};
 const OPTN={agama:1,asal:1,pulang:1,bayar:1};
 const LST=n=>{const v=lsj('fc_lst',{})[n],a=Array.isArray(v)&&v.length?v:DEFL[n];return [...(REQL[n]||[]).filter(r=>!a.includes(r)),...a];};
-const brand=()=>({t:'FORENSIK RS',s:''});
-function applyBrand(){ $('.brand b').textContent='FORENSIK RS'; $('.brand span').textContent=''; document.title='FORENSIK RS'; }
+const brand=()=>lsj('fc_brand',{t:'FORENSIC',s:'COMMAND CENTER'});
+function applyBrand(){const b=brand();$('.brand b').textContent=b.t;$('.brand span').textContent=b.s;document.title=(b.t+' '+b.s).trim();}
 
 /* --- akun & sandi --- */
 const users=()=>lsj('fc_users',[]);
@@ -210,7 +210,7 @@ function authShow(card){
  $('#lcd').innerHTML=card;}
 const er=(t,c)=>{const el=$('#ae');if(el){el.textContent=t;el.className='er'+(c?' '+c:'');}};
 function showLogin(msg,cls){
- authShow(`<small class="lk">AKUN ${esc(brand().t)}</small><h2>Masuk ke akun Anda</h2><p class="ls">Gunakan username dan kata sandi untuk membuka aplikasi.</p><form id="lf"><label>Username<div class="fi"><span>@</span><input id="lu" autocomplete="username" placeholder="Username" required></div></label><label>Kata sandi<div class="fi"><span>•</span><input id="lp" type="password" autocomplete="current-password" placeholder="Password" required><button type="button" class="eye" id="lv">Lihat</button></div></label><div class="lrow"><label class="ck"><input type="checkbox" id="lr"> Ingat perangkat ini</label><a href="#" id="lq">Lupa kata sandi?</a></div><p class="er" id="ae"></p><button class="lbtn">Masuk ke aplikasi <span>→</span></button></form><div class="lfoot"><b>AKSES PENGELOLAAN</b><span>Gunakan akun yang terdaftar pada aplikasi ini.</span></div><p class="lsw">Belum punya akun? <a href="#" id="go-reg">Daftar akun baru</a></p>`);
+ authShow(`<small class="lk">AKUN ${esc(brand().t)}</small><h2>Masuk ke akun Anda</h2><p class="ls">Gunakan username dan kata sandi untuk membuka aplikasi.</p><form id="lf"><label>Username<div class="fi"><span>@</span><input id="lu" autocomplete="username" required></div></label><label>Kata sandi<div class="fi"><span>•</span><input id="lp" type="password" autocomplete="current-password" required><button type="button" class="eye" id="lv">Lihat</button></div></label><div class="lrow"><label class="ck"><input type="checkbox" id="lr"> Ingat perangkat ini</label><a href="#" id="lq">Lupa kata sandi?</a></div><p class="er" id="ae"></p><button class="lbtn">Masuk ke aplikasi <span>→</span></button></form><div class="lfoot"><b>AKSES PENGELOLAAN</b><span>Gunakan akun yang terdaftar pada aplikasi ini.</span></div><p class="lsw">Belum punya akun? <a href="#" id="go-reg">Daftar akun baru</a></p>`);
  if(msg)er(msg,cls);
  $('#lv').onclick=()=>{const p=$('#lp'),s=p.type==='password';p.type=s?'text':'password';$('#lv').textContent=s?'Sembunyi':'Lihat';};
  $('#lq').onclick=e=>{e.preventDefault();er('Hubungi Admin untuk mereset password Anda (Pengaturan → Pengguna → Reset password).','info');};
