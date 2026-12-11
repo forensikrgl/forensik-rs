@@ -55,16 +55,17 @@ const dlg=document.createElement('dialog');dlg.id='dlg';document.body.appendChil
 function head(t,extra=''){return `<div class="ph"><div><small>MODUL</small><h2>${t}</h2></div><div>${extra}</div></div>`;}
 
 const today=()=>new Date().toLocaleDateString('sv-SE');
-const userName=()=>{try{return localStorage.getItem('fc_user')||'Petugas';}catch{return 'Petugas';}};
+const userName=()=>{const u=cur();if(u)return u.name;try{return localStorage.getItem('fc_user')||'Petugas';}catch{return 'Petugas';}};
 const dokter=()=>{try{const v=JSON.parse(localStorage.getItem('fc_dokter'));if(v)return v;}catch{}return ['dr. Contoh Satu, Sp.PD','dr. Contoh Dua','dr. Pijar Contoh'];};
 function fld([n,l,t,o={}],x){
  let v=x[n]??(o.def==='today'?today():o.def)??'';if(n==='petugas')v=x[n]||userName();if(n==='jam'&&v==='-')v='';
- const r=o.o?'':'required';let c;
+ const r=o.o?'':'required';let c;if(Array.isArray(t)&&OPTN[n])t=LST(n);if(Array.isArray(t)&&v&&!t.includes(v))t=[...t,v];
  if(Array.isArray(t))c=`<select name="${n}" ${r}><option value="">${o.s||'Pilih '+l.toLowerCase()}</option>${t.map(a=>`<option ${v===a?'selected':''}>${a}</option>`).join('')}</select>`;
  else if(t==='textarea')c=`<textarea name="${n}" rows="3" placeholder="${esc(o.p)}" ${r}>${esc(v)}</textarea>`;
  else c=`<input name="${n}" type="${t}" value="${esc(v)}" placeholder="${esc(o.p)}" ${r} ${o.a||''}>`;
  return `<div class="f"><label>${l}${c}</label>${o.cb?'<label class="cb"><input type="checkbox" id="nojam"> Jam tidak diketahui (disimpan sebagai -)</label>':''}${o.h?`<small>${o.h}</small>`:''}</div>`;}
 function form(k,rows,i,done){
+ if(perm(k)<2){message('Anda tidak memiliki hak untuk mengubah data ini.');return;}
  const m=M[k],x=i==null?{}:rows[i],D=k==='data';
  dlg.className=D?'wide':'';
  dlg.innerHTML=`<form id="fm" class="fm ${D?'two':''}"><h3>${D?'Data Pasien':(i==null?'Tambah ':'Ubah ')+m.t}</h3>${m.f.map(f=>fld(f,x)).join('')}<div class="row"><button type="button" class="alt" id="cx">Batal</button><button>${D?'Simpan Registrasi':'Simpan'}</button></div><datalist id="dl-dok">${dokter().map(d=>`<option value="${esc(d)}">`).join('')}</datalist></form>`;
@@ -108,20 +109,136 @@ function laporan(){
  $('#dl').onclick=()=>csv($('#sel').value);$('#pr').onclick=()=>print();
 }
 
+/* ===== Akun, hak akses & pengaturan ===== */
+const ROLES=['Admin','Petugas','Driver','Petugas Khusus'];
+const MENU=['dashboard','data','pemulasaran','ambulance','inventaris','analisis','laporan','pengaturan'];
+const MLAB={dashboard:'Dashboard',data:'Data Jenazah',pemulasaran:'Pemulasaran',ambulance:'Ambulance',inventaris:'Inventaris',analisis:'Analisis',laporan:'Laporan',pengaturan:'Pengaturan'};
+const VIEWONLY=['dashboard','analisis','laporan'];
+const DEFROLE={Petugas:{dashboard:1,data:2,pemulasaran:2,ambulance:2,inventaris:2,analisis:1,laporan:1,pengaturan:0},Driver:{dashboard:0,data:0,pemulasaran:0,ambulance:2,inventaris:0,analisis:0,laporan:0,pengaturan:0},'Petugas Khusus':{dashboard:1,data:1,pemulasaran:1,ambulance:1,inventaris:1,analisis:1,laporan:1,pengaturan:0}};
+const DEFL={asal:['IGD','ICU','Rawat Inap','Poliklinik','Kamar Operasi','Perinatologi','Lainnya'],pulang:['Mobil jenazah RS','Ambulans','Kendaraan keluarga','Lainnya'],bayar:['BPJS','Umum'],agama:['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu','Lainnya'],ket:['Antar Jenazah','Rujukan','Amprah darah/antar sampel','Lainnya'],ambbayar:['BPJS','Umum','MOU','Lainnya']};
+const REQL={bayar:['BPJS','Umum'],ket:['Antar Jenazah','Rujukan','Amprah darah/antar sampel'],ambbayar:['BPJS','Umum']};
+const OPTN={agama:1,asal:1,pulang:1,bayar:1};
+const LST=n=>{const v=lsj('fc_lst',{})[n],a=Array.isArray(v)&&v.length?v:DEFL[n];return [...(REQL[n]||[]).filter(r=>!a.includes(r)),...a];};
+const brand=()=>lsj('fc_brand',{t:'FORENSIC',s:'COMMAND CENTER'});
+function applyBrand(){const b=brand();$('.brand b').textContent=b.t;$('.brand span').textContent=b.s;document.title=(b.t+' '+b.s).trim();}
+
+/* --- akun & sandi --- */
+const users=()=>lsj('fc_users',[]);
+const saveUsers=u=>{try{localStorage.setItem('fc_users',JSON.stringify(u));return true;}catch{message('Gagal menyimpan akun.');return false;}};
+const cur=()=>{try{const id=sessionStorage.getItem('fc_session');return users().find(u=>u.id===id&&u.active!==false)||null;}catch{return null;}};
+const perm=m=>{const u=cur();if(!u)return 0;if(u.role==='Admin')return 2;const d=DEFROLE[u.role]||{};const v=(lsj('fc_roles',{})[u.role]||{})[m];return +(v??d[m]??0);};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const unhex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+const newSalt=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
+async function hashPw(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhex(salt),iterations:100000},k,256));}
+async function mkUser(name,username,pw,role){const salt=newSalt();return{id:newId(),name,username,role,salt,hash:await hashPw(pw,salt),active:true};}
+const auth=document.createElement('div');auth.id='auth';auth.hidden=true;document.body.appendChild(auth);
+let fails=0,lockUntil=0;
+const authBox=(id,h,body)=>{auth.hidden=false;auth.innerHTML=`<form class="ac" id="${id}"><h2>${esc(brand().t)} <em>${esc(brand().s)}</em></h2><p class="note">${h}</p>${body}<p class="er" id="ae"></p></form>`;};
+function showLogin(){
+ authBox('lf','Masuk untuk melanjutkan','<label>Username<input id="lu" autocomplete="username" required></label><label>Password<input id="lp" type="password" autocomplete="current-password" required></label><button class="btn">Masuk</button>');
+ $('#lf').onsubmit=async e=>{e.preventDefault();
+  if(Date.now()<lockUntil){$('#ae').textContent='Terlalu banyak percobaan. Tunggu 30 detik lalu coba lagi.';return;}
+  const un=$('#lu').value.trim().toLowerCase(),u=users().find(x=>x.username.toLowerCase()===un);let ok=false;
+  try{ok=!!u&&u.active!==false&&await hashPw($('#lp').value,u.salt)===u.hash;}catch{$('#ae').textContent='Browser tidak mendukung enkripsi sandi (buka lewat alamat https).';return;}
+  if(!ok){if(++fails>=5){lockUntil=Date.now()+30000;fails=0;}$('#ae').textContent='Username atau password salah.';return;}
+  fails=0;sessionStorage.setItem('fc_session',u.id);start();};
+ $('#lu').focus();}
+function showSetup(){
+ authBox('sf','Pertama kali dipakai: buat akun Admin. Akun hanya tersimpan di browser ini.','<label>Nama lengkap<input id="sn" required></label><label>Username<input id="su" required pattern="[A-Za-z0-9._-]{3,}" title="Minimal 3 karakter: huruf, angka, titik, strip"></label><label>Password (minimal 6 karakter)<input id="s1" type="password" minlength="6" required></label><label>Ulangi password<input id="s2" type="password" required></label><button class="btn">Buat akun Admin</button>');
+ $('#sf').onsubmit=async e=>{e.preventDefault();if($('#s1').value!==$('#s2').value){$('#ae').textContent='Password tidak sama.';return;}
+  try{const u=await mkUser($('#sn').value.trim(),$('#su').value.trim(),$('#s1').value,'Admin');if(!saveUsers([u]))return;sessionStorage.setItem('fc_session',u.id);start();}catch{$('#ae').textContent='Browser tidak mendukung enkripsi sandi (buka lewat alamat https).';}};
+ $('#sn').focus();}
+function logout(){try{sessionStorage.removeItem('fc_session');}catch{}location.reload();}
+function akun(){const u=cur();dlg.className='';
+ dlg.innerHTML=`<form class="fm" id="ak"><h3>Akun saya</h3><p>${esc(u.name)} · ${esc(u.role)} (@${esc(u.username)})</p><label>Password lama<input type="password" id="po" required></label><label>Password baru (minimal 6)<input type="password" id="pn" minlength="6" required></label><label>Ulangi password baru<input type="password" id="pk" required></label><div class="row"><button type="button" class="alt" id="cx">Tutup</button><button type="button" class="alt" id="lo2">Keluar</button><button>Ganti password</button></div></form>`;
+ $('#cx').onclick=()=>dlg.close();$('#lo2').onclick=logout;
+ $('#ak').onsubmit=async e=>{e.preventDefault();if($('#pn').value!==$('#pk').value){message('Ulangi password baru dengan benar.');return;}
+  const U=users(),x=U.find(z=>z.id===u.id);if(await hashPw($('#po').value,x.salt)!==x.hash){message('Password lama salah.');return;}
+  x.salt=newSalt();x.hash=await hashPw($('#pn').value,x.salt);if(saveUsers(U)){dlg.close();message('Password diganti.');}};
+ dlg.showModal();}
+const askPw=t=>new Promise(res=>{dlg.className='';dlg.innerHTML=`<form class="fm" id="pw"><h3>${esc(t)}</h3><label>Password baru (minimal 6)<input type="password" id="pw1" minlength="6" required></label><div class="row"><button type="button" class="alt" id="cx">Batal</button><button>Simpan</button></div></form>`;
+ let done=false;$('#cx').onclick=()=>dlg.close();dlg.onclose=()=>{if(!done)res(null);};$('#pw').onsubmit=e=>{e.preventDefault();done=true;res($('#pw1').value);dlg.close();};dlg.showModal();});
+
+function setUser(){const u=cur(),el=$('.user');el.textContent='◉　'+(u?u.name+' ('+u.role+')':'Petugas')+'　⌄';el.onclick=()=>{if(cur())akun();};}
+function navExtra(){const n=$('.sidebar nav');if($('#lo'))return;n.insertAdjacentHTML('beforeend','<a href="#akun" id="ak2">◉　Akun Saya</a><a href="#keluar" id="lo">⏻　Keluar</a>');$('#ak2').onclick=e=>{e.preventDefault();akun();};$('#lo').onclick=e=>{e.preventDefault();logout();};}
+function start(){auth.hidden=true;auth.innerHTML='';setUser();navExtra();route();}
+function boot(){applyBrand();if(!users().length){showSetup();return;}if(cur())start();else showLogin();}
+
+/* --- Pengaturan --- */
+let stab='umum';
+const spEl=()=>$('#sp');
+const TABS=[['umum','Umum'],['pilihan','Daftar Pilihan'],['tujuan','Tujuan Perjalanan'],['pengguna','Pengguna'],['akses','Hak Akses'],['data','Data & Cadangan']],ADM=['pengguna','akses','data'];
 function pengaturan(){
- let n='Petugas';try{n=localStorage.getItem('fc_user')||n;}catch{}
- view.innerHTML=head('Pengaturan')+`<div class="panel set"><label>Nama petugas<br><input id="nm" value="${esc(n)}"></label><label>Daftar dokter (satu nama per baris)<br><textarea id="dk" rows="5">${esc(dokter().join('\n'))}</textarea></label><label>Daftar kendaraan ambulance (satu per baris, format: Plat | Tipe)<br><textarea id="vk" rows="4">${esc(kend().map(v=>v.p+' | '+v.t).join('\n'))}</textarea></label><label>Daftar pengemudi (satu nama per baris)<br><textarea id="sp" rows="3">${esc(sopir().join('\n'))}</textarea></label><label>Jam akhir Shift 1 (untuk menghitung lama lembur)<br><input id="sh" type="time" value="${esc(lsj('fc_shift','14:00'))}"></label><button class="btn" id="sv">Simpan</button><hr style="border-color:#245b3e;width:100%"><button class="btn danger" id="rs">Reset semua data ke contoh</button></div>`;
- $('#sv').onclick=()=>{try{localStorage.setItem('fc_user',$('#nm').value);localStorage.setItem('fc_dokter',JSON.stringify($('#dk').value.split('\n').map(x=>x.trim()).filter(Boolean)));const ln=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);localStorage.setItem('fc_kend',JSON.stringify(ln('#vk')));localStorage.setItem('fc_sopir',JSON.stringify(ln('#sp')));localStorage.setItem('fc_shift',JSON.stringify($('#sh').value||'14:00'));}catch{}setUser();message('Pengaturan disimpan.');};
- $('#rs').onclick=()=>{if(confirm('Hapus semua data buatan Anda dan kembalikan data contoh?')){Object.keys(M).forEach(k=>{try{localStorage.removeItem('fc_'+k);}catch{}});['kend','sopir','tujuan','shift','mobil'].forEach(k=>{try{localStorage.removeItem('fc_'+k);}catch{}});fotoClear();message('Data direset.');}};
-}
-function setUser(){let n='Petugas';try{n=localStorage.getItem('fc_user')||n;}catch{}$('.user').textContent='◉　'+n+'　⌄';}
+ const adm=cur().role==='Admin',tabs=TABS.filter(t=>adm||!ADM.includes(t[0]));
+ if(!tabs.some(t=>t[0]===stab))stab='umum';
+ view.innerHTML=head('Pengaturan')+`<div class="tabs">${tabs.map(t=>`<button class="tbt ${t[0]===stab?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div class="panel set2" id="sp"></div>`;
+ view.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b){stab=b.dataset.t;pengaturan();}};
+ ST[stab]();}
+const ST={
+ umum(){const b=brand();spEl().innerHTML=`<label>Judul aplikasi (sidebar)<br><input id="bt" value="${esc(b.t)}"></label><label>Subjudul<br><input id="bs" value="${esc(b.s)}"></label><label>Jam akhir Shift 1 (untuk menghitung lama lembur)<br><input id="sh" type="time" value="${esc(lsj('fc_shift','14:00'))}"></label><button class="btn" id="sv">Simpan</button>`;
+  $('#sv').onclick=()=>{try{localStorage.setItem('fc_brand',JSON.stringify({t:$('#bt').value.trim()||'FORENSIC',s:$('#bs').value.trim()}));localStorage.setItem('fc_shift',JSON.stringify($('#sh').value||'14:00'));}catch{message('Gagal menyimpan.');return;}applyBrand();message('Pengaturan disimpan.');};},
+ pilihan(){
+  const cfg=[['dok','Dokter (saran nama)',dokter()],['kend','Kendaraan ambulance (satu per baris: Plat | Tipe)',kend().map(v=>v.p+' | '+v.t)],['sop','Pengemudi ambulance',sopir()],['asal','Asal ruangan (Data Jenazah)',LST('asal')],['pulang','Pulang menggunakan (Data Jenazah)',LST('pulang')],['bayar','Cara pembayaran (Data Jenazah)',LST('bayar')],['agama','Agama',LST('agama')],['ket','Keterangan perjalanan (Ambulance)',LST('ket')],['ambbayar','Jaminan / cara bayar (Ambulance)',LST('ambbayar')]];
+  spEl().innerHTML=`<p class="note">Satu pilihan per baris. Pilihan yang dipakai dashboard (BPJS, Umum, Antar Jenazah, Rujukan, Amprah darah/antar sampel) selalu otomatis ada.</p><div class="g2f">${cfg.map(c=>`<label>${c[1]}<br><textarea data-l="${c[0]}" rows="5">${esc(c[2].join('\n'))}</textarea></label>`).join('')}</div><button class="btn" id="sv">Simpan</button>`;
+  $('#sv').onclick=()=>{const g=n=>spEl().querySelector(`[data-l="${n}"]`).value.split('\n').map(x=>x.trim()).filter(Boolean);
+   try{localStorage.setItem('fc_dokter',JSON.stringify(g('dok')));localStorage.setItem('fc_kend',JSON.stringify(g('kend')));localStorage.setItem('fc_sopir',JSON.stringify(g('sop')));const L={};['asal','pulang','bayar','agama','ket','ambbayar'].forEach(n=>{L[n]=g(n);});localStorage.setItem('fc_lst',JSON.stringify(L));}catch{message('Gagal menyimpan.');return;}
+   message('Daftar pilihan disimpan.');ST.pilihan();};},
+ tujuan(){
+  spEl().innerHTML=`<p class="note">Alamat tujuan dan jaraknya muncul sebagai saran di form Ambulance, dan jarak terisi otomatis saat tujuan dipilih.</p><div class="tj"><input id="tn" placeholder="Alamat / nama tujuan"><input id="tk" inputmode="decimal" placeholder="Jarak (km), contoh 12,5" style="flex:0 1 190px"><button class="btn" id="ta">+ Tambah</button></div><label>Tambah banyak sekaligus (satu per baris: Alamat | km)<br><textarea id="tbulk" rows="3" placeholder="Kp. Contoh, Carita, Pandeglang | 12,5"></textarea></label><button class="btn alt" id="tm">Tambah dari daftar</button><input id="ts" placeholder="Cari tujuan..."><div class="tw"><table><thead><tr><th>ALAMAT / TUJUAN</th><th>JARAK (KM)</th><th></th></tr></thead><tbody id="tr"></tbody></table></div><p class="note" id="tc"></p>`;
+  const saveT=T=>{try{localStorage.setItem('fc_tujuan',JSON.stringify(T));return true;}catch{message('Gagal menyimpan.');return false;}};
+  const km=v=>{const n=parseFloat(String(v).replace(',','.'));return isNaN(n)||n<0?null:n;};
+  const draw=()=>{const T=tujuan(),s=$('#ts').value.toLowerCase(),ks=Object.keys(T).filter(k=>k.toLowerCase().includes(s)).sort((a,b)=>a.localeCompare(b));
+   $('#tr').innerHTML=ks.length?ks.map(k=>`<tr><td><input class="in-n" value="${esc(k)}"></td><td><input class="in-k" inputmode="decimal" value="${esc(String(T[k]).replace('.',','))}"></td><td class="act"><button data-s="${esc(k)}">Simpan</button><button data-x="${esc(k)}">Hapus</button></td></tr>`).join(''):'<tr><td colspan="3" class="empty">Belum ada tujuan</td></tr>';
+   $('#tc').textContent=Object.keys(T).length+' tujuan tersimpan';};
+  draw();$('#ts').oninput=draw;
+  $('#ta').onclick=()=>{const n=$('#tn').value.trim(),k=km($('#tk').value);if(!n||k===null){message('Isi alamat tujuan dan jarak (km) dengan benar.');return;}
+   const T=tujuan();T[n]=k;if(saveT(T)){$('#tn').value='';$('#tk').value='';draw();message('Tujuan disimpan.');}};
+  $('#tm').onclick=()=>{const T=tujuan();let ok=0,bad=0;$('#tbulk').value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{const i=l.lastIndexOf('|'),n=i<0?'':l.slice(0,i).trim(),k=i<0?null:km(l.slice(i+1));if(n&&k!==null){T[n]=k;ok++;}else bad++;});
+   if(ok&&saveT(T)){$('#tbulk').value='';draw();}message(ok+' tujuan ditambahkan'+(bad?`, ${bad} baris dilewati (format salah).`:'.'));};
+  $('#tr').onclick=e=>{const b=e.target.closest('button');if(!b)return;const T=tujuan();
+   if(b.dataset.x!=null){if(confirm('Hapus tujuan ini?')){delete T[b.dataset.x];if(saveT(T)){draw();message('Tujuan dihapus.');}}return;}
+   const tr=b.closest('tr'),n=tr.querySelector('.in-n').value.trim(),k=km(tr.querySelector('.in-k').value),old=b.dataset.s;
+   if(!n||k===null){message('Alamat dan jarak harus diisi dengan benar.');return;}
+   if(n!==old&&T[n]!==undefined){message('Tujuan dengan nama itu sudah ada.');return;}
+   delete T[old];T[n]=k;if(saveT(T)){draw();message('Tujuan diperbarui.');}};},
+ pengguna(){
+  const U=users(),me=cur(),ok=()=>U.some(z=>z.role==='Admin'&&z.active!==false);
+  spEl().innerHTML=`<h3>Tambah pengguna</h3><form id="nu" class="uf"><input id="un" placeholder="Nama lengkap" required><input id="uu" placeholder="Username" required pattern="[A-Za-z0-9._-]{3,}" title="Minimal 3 karakter: huruf, angka, titik, strip"><input id="up" type="password" placeholder="Password (min. 6)" minlength="6" required><select id="ur">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select><button class="btn">+ Tambah</button></form><div class="tw"><table><thead><tr><th>NAMA</th><th>USERNAME</th><th>HAK AKSES</th><th>AKTIF</th><th></th></tr></thead><tbody id="ut">${U.map(u=>{const s=u.id===me.id;return `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td><select data-r="${u.id}" ${s?'disabled':''}>${ROLES.map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td><td><input type="checkbox" data-a="${u.id}" ${u.active!==false?'checked':''} ${s?'disabled':''}></td><td class="act"><button data-p="${u.id}">Reset password</button>${s?'':`<button data-x="${u.id}">Hapus</button>`}</td></tr>`;}).join('')}</tbody></table></div><p class="note">Hak akses tiap peran diatur di tab Hak Akses. Akun Anda sendiri tidak bisa diubah atau dihapus dari sini.</p>`;
+  $('#nu').onsubmit=async e=>{e.preventDefault();const un=$('#uu').value.trim();
+   if(U.some(z=>z.username.toLowerCase()===un.toLowerCase())){message('Username sudah dipakai.');return;}
+   try{U.push(await mkUser($('#un').value.trim(),un,$('#up').value,$('#ur').value));}catch{message('Browser tidak mendukung enkripsi sandi.');return;}
+   if(saveUsers(U)){message('Pengguna ditambahkan.');ST.pengguna();}};
+  $('#ut').onchange=e=>{const t=e.target,x=U.find(z=>z.id===(t.dataset.r||t.dataset.a));if(!x)return;
+   if(t.dataset.r)x.role=t.value;else x.active=t.checked;
+   if(!ok()){message('Harus ada minimal satu Admin yang aktif.');ST.pengguna();return;}
+   if(saveUsers(U))message('Perubahan disimpan.');};
+  $('#ut').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.p){const x=U.find(z=>z.id===b.dataset.p),pw=await askPw('Reset password: '+x.name);if(!pw)return;x.salt=newSalt();x.hash=await hashPw(pw,x.salt);if(saveUsers(U))message('Password direset.');}
+   else if(b.dataset.x){const x=U.find(z=>z.id===b.dataset.x);if(!confirm('Hapus pengguna '+x.name+'?'))return;U.splice(U.indexOf(x),1);
+    if(!ok()){message('Harus ada minimal satu Admin yang aktif.');ST.pengguna();return;}if(saveUsers(U)){message('Pengguna dihapus.');ST.pengguna();}}};},
+ akses(){const R2=lsj('fc_roles',{}),roles=ROLES.slice(1);
+  const opt=m=>VIEWONLY.includes(m)?[[0,'Tidak'],[1,'Boleh']]:m==='pengaturan'?[[0,'Tidak'],[2,'Kelola daftar & tujuan']]:[[0,'Tidak'],[1,'Lihat saja'],[2,'Kelola (tambah/ubah/hapus)']];
+  spEl().innerHTML=`<p class="note">Admin selalu punya akses penuh. Atur hak akses peran lain untuk setiap menu. Tab Pengguna, Hak Akses, dan Data & Cadangan hanya untuk Admin.</p><div class="tw"><table><thead><tr><th>MENU</th>${roles.map(r=>`<th>${r.toUpperCase()}</th>`).join('')}</tr></thead><tbody>${MENU.map(m=>`<tr><td>${MLAB[m]}</td>${roles.map(r=>{const v=+((R2[r]||{})[m]??DEFROLE[r][m]);return `<td><select data-r="${r}" data-m="${m}">${opt(m).map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('')}</select></td>`;}).join('')}</tr>`).join('')}</tbody></table></div><div class="uf"><button class="btn" id="sa">Simpan hak akses</button><button class="btn alt" id="sd">Kembalikan ke bawaan</button></div>`;
+  $('#sa').onclick=()=>{const o={};spEl().querySelectorAll('select').forEach(s=>{(o[s.dataset.r]=o[s.dataset.r]||{})[s.dataset.m]=+s.value;});try{localStorage.setItem('fc_roles',JSON.stringify(o));message('Hak akses disimpan.');}catch{message('Gagal menyimpan.');}};
+  $('#sd').onclick=()=>{if(confirm('Kembalikan hak akses ke pengaturan bawaan?')){try{localStorage.removeItem('fc_roles');}catch{}ST.akses();message('Hak akses dikembalikan.');}};},
+ data(){
+  spEl().innerHTML=`<h3>Cadangan data</h3><p class="note">Cadangan berisi seluruh data, pengaturan, dan akun pengguna (password tersimpan dalam bentuk sandi acak/hash). Foto belum ikut tercadangkan. Simpan file ini di tempat aman.</p><div class="uf"><button class="btn" id="bk">Unduh cadangan (.json)</button><label class="btn alt" style="cursor:pointer">Pulihkan dari file<input type="file" id="rf" accept="application/json,.json" hidden></label></div><hr style="border-color:#245b3e;width:100%"><h3>Reset</h3><p class="note">Mengembalikan data Data Jenazah, Pemulasaran, Ambulance, dan Inventaris ke data contoh. Akun dan pengaturan tidak berubah.</p><button class="btn danger" id="rs">Reset data modul ke contoh</button>`;
+  $('#bk').onclick=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('fc_'))o[k]=localStorage.getItem(k);}
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='cadangan-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);};
+  $('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let o;try{o=JSON.parse(await f.text());}catch{message('File bukan cadangan yang valid.');return;}
+   const ks=o&&typeof o==='object'?Object.keys(o):[];if(!ks.length||ks.some(k=>!k.startsWith('fc_'))||!o.fc_users){message('File ini bukan cadangan aplikasi.');return;}
+   if(!confirm('Pulihkan cadangan? Semua data, pengaturan, dan akun saat ini akan DIGANTI, lalu Anda harus masuk ulang.'))return;
+   try{Object.keys(localStorage).filter(k=>k.startsWith('fc_')).forEach(k=>localStorage.removeItem(k));ks.forEach(k=>localStorage.setItem(k,String(o[k])));sessionStorage.removeItem('fc_session');}catch{message('Gagal memulihkan.');return;}
+   location.reload();};
+  $('#rs').onclick=()=>{if(confirm('Hapus semua data buatan Anda dan kembalikan data contoh?')){Object.keys(M).forEach(k=>{try{localStorage.removeItem('fc_'+k);}catch{}});try{localStorage.removeItem('fc_mobil');}catch{}fotoClear();message('Data direset.');}};}
+};
 
 /* ===== Ambulance (laporan perjalanan) ===== */
 const lsj=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));if(v&&(!Array.isArray(v)||v.length))return v;}catch{}return d;};
 const kend=()=>lsj('fc_kend',['A 0001 XX | Ambulance Jenazah','A 0002 XX | Ambulance Jenazah','A 0003 XX | Ambulance Gawat Darurat','A 1000 APV | Kendaraan Dinas Lainnya']).map(s=>{const[p,t]=String(s).split('|').map(z=>z.trim());return{p,t:t||'Ambulance Jenazah'};}).filter(v=>v.p);
 const sopir=()=>lsj('fc_sopir',['Pengemudi Contoh 1','Pengemudi Contoh 2']);
 const tujuan=()=>lsj('fc_tujuan',{'RSUD Contoh (Rujukan)':25,'Pemakaman Contoh':8});
-const KET=['Antar Jenazah','Rujukan','Amprah darah/antar sampel','Lainnya'],BYR=['BPJS','Umum','MOU','Lainnya'];
 const pk=(a,v)=>v&&!a.includes(v)?[...a,v]:a;
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* foto disimpan di IndexedDB (localStorage terlalu kecil) */
@@ -137,6 +254,7 @@ async function ambFoto(id){const a=await fotoGet(id);dlg.className='wide';
  $('#cx').onclick=()=>dlg.close();dlg.showModal();}
 
 function ambForm(rows,i,done){
+ if(perm('ambulance')<2){message('Anda tidak memiliki hak untuk mengubah data ini.');return;}
  const x=i==null?{}:rows[i],fa=$('#fa'),V=kend(),dk=load('data'),T=tujuan();
  const tipe=[...new Set(['Ambulance Jenazah',...V.map(z=>z.t)])];
  const g=(n,d)=>x[n]??d??'';
@@ -149,11 +267,11 @@ function ambForm(rows,i,done){
  F('tgl','Tanggal perjalanan',inp('tgl','date',g('tgl',today()),'','required'))+
  F('tipe','Tipe kendaraan',`<select id="a_tipe" name="tipe" required>${op(tipe,g('tipe','Ambulance Jenazah'))}</select>`)+
  F('plat','Nomor polisi kendaraan','<select id="a_plat" name="plat" required></select>','Setelah Ambil Data pasien, hanya kendaraan jenazah yang bisa dipilih.')+
- F('ket','Keterangan perjalanan',`<select id="a_ket" name="ket" required>${op(pk(KET,g('ket')),g('ket','Rujukan'))}</select>`)+
+ F('ket','Keterangan perjalanan',`<select id="a_ket" name="ket" required>${op(pk(LST('ket'),g('ket')),g('ket','Rujukan'))}</select>`)+
  F('rm','Nomor RM',`<div class="rmr">${inp('rm','text',g('rm'),'Ketik Nomor RM atau klik untuk memilih','list="dl-rm" autocomplete="off"')}<button type="button" id="ad">Ambil Data</button><button type="button" class="alt" id="rs2">Reset</button></div>`,'Isi Nomor RM untuk mengambil data dari Data Jenazah, atau isi nama pasien dan asal ruangan secara manual.')+
  F('nama','Nama pasien',inp('nama','text',g('nama'),'Nama pasien','required'))+
  F('asal','Asal ruangan',inp('asal','text',g('asal'),'Contoh: IGD, ICU, Ruang Rawat','required'))+
- F('bayar','Jaminan / cara bayar',sel('bayar',pk(BYR,g('bayar')),'Pilih jaminan / cara bayar'))+
+ F('bayar','Jaminan / cara bayar',sel('bayar',pk(LST('ambbayar'),g('bayar')),'Pilih jaminan / cara bayar'))+
  F('tujuan','Tujuan perjalanan',inp('tujuan','text',g('tujuan'),'Ketik atau pilih tujuan perjalanan','required list="dl-tj" autocomplete="off"'),'Pilih tujuan dari daftar agar jarak terisi otomatis, atau ketik tujuan baru.')+
  F('sopir','Nama pengemudi',inp('sopir','text',g('sopir'),'Masukkan nama pengemudi','required list="dl-sp" autocomplete="off"'),'Ketik atau pilih nama pengemudi dari daftar (diatur di Pengaturan).')+
  F('jarak','Jarak tempuh (km)',inp('jarak','number',g('jarak'),'Terisi otomatis atau isi manual','required min="0" step="any"'))+
@@ -176,7 +294,7 @@ function ambForm(rows,i,done){
  $('#ad').onclick=()=>{const r=q('rm').value.trim();if(!r){message('Isi Nomor RM terlebih dahulu.');return;}
   const p=dk.find(d=>String(d.rm).toLowerCase()===r.toLowerCase());
   if(!p){message('Nomor RM tidak ditemukan di Data Jenazah. Isi data pasien secara manual.');return;}
-  q('rm').value=p.rm;q('nama').value=p.nama||'';q('asal').value=p.asal||'';q('bayar').value=BYR.includes(p.bayar)?p.bayar:'';
+  q('rm').value=p.rm;q('nama').value=p.nama||'';q('asal').value=p.asal||'';q('bayar').value=LST('ambbayar').includes(p.bayar)?p.bayar:'';
   q('tipe').value='Ambulance Jenazah';q('tipe').disabled=true;fillPlat();
   if(q('ket').value==='Antar Jenazah'&&p.kampung){q('tujuan').value=[p.kampung,'RT '+(p.rt||'-'),'RW '+(p.rw||'-'),p.kel,p.kec,p.kab].filter(Boolean).join(', ');delete q('jarak').dataset.m;}
   message('Data pasien diambil dari Data Jenazah.');};
@@ -296,9 +414,12 @@ function amb(){
 
 const R={data:jen,pemulasaran:()=>mod('pemulasaran'),ambulance:amb,inventaris:()=>mod('inventaris'),analisis,laporan,pengaturan};
 function route(){
- const h=(location.hash||'#dashboard').slice(1),page=R[h];
- document.querySelectorAll('.sidebar nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+(page?h:'dashboard')));
+ if(!cur())return;
+ const h=(location.hash||'#dashboard').slice(1),page=R[h],key=page?h:'dashboard';
+ document.querySelectorAll('.sidebar nav a').forEach(a=>{const k=a.getAttribute('href').slice(1);if(MENU.includes(k))a.hidden=perm(k)<1;a.classList.toggle('active',a.getAttribute('href')==='#'+key);});
+ if(perm(key)<1){const f=MENU.find(m=>perm(m)>0);if(!f){message('Akun ini belum punya hak akses ke menu apa pun. Hubungi Admin.');return;}if(location.hash!=='#'+f){location.hash='#'+f;return;}}
+ view.classList.toggle('ro',perm(key)<2);
  dash.hidden=!!page;view.hidden=!page;if(page)page();else renderDash();
  $('#sidebar').classList.remove('open');scrollTo(0,0);
 }
-addEventListener('hashchange',route);setUser();route();
+addEventListener('hashchange',route);boot();
