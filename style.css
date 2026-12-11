@@ -55,3 +55,387 @@
 .lbtn{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:8px;padding:15px 18px;border:0;border-radius:12px;background:linear-gradient(90deg,#34d9a1,#1fbf86);color:#04231a;font:700 16px var(--font);cursor:pointer;box-shadow:0 8px 24px #1fbf8655}.lbtn:hover{filter:brightness(1.06)}
 .lfoot{display:flex;align-items:center;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #ffffff1c}.lfoot b{font:700 10px 'Share Tech Mono';letter-spacing:1px;color:#8dffca;background:#34d9a122;border:1px solid #34d9a155;border-radius:6px;padding:4px 8px;white-space:nowrap}.lfoot span{font-size:11px;color:#8fb5a4}
 @media(max-width:900px){.lw{grid-template-columns:1fr;gap:12px;padding:16px}.gw{width:min(360px,100%)}.lh{font-size:34px}.lcard{padding:22px}}
+
+/* ==========================================================
+   TEMA BARU: BIRU NAVY PROFESIONAL
+   Lapisan warna tambahan; aturan layout dan fungsi asli tetap.
+   ========================================================== */
+:root {
+  --bg: #EAF1F5;
+  --panel: #FFFFFF;
+  --line: #D5E1E9;
+  --green: #1976A5;
+  --mint: #45A6A0;
+  --muted: #71869A;
+  --text: #263849;
+
+  --navy: #12304A;
+  --blue: #1976A5;
+  --teal: #45A6A0;
+  --surface: #FFFFFF;
+  --surface-soft: #F3F7FA;
+  --border-soft: #D5E1E9;
+  --text-main: #263849;
+  --text-muted: #71869A;
+  --success: #16A36A;
+  --warning: #E59B35;
+  --danger: #D94C55;
+}
+
+/* Latar dan teks dasar */
+body {
+  background: radial-gradient(ellipse at 70% 0%, #DCEAF2, #EAF1F5 52%, #F7FAFC);
+  color: var(--text-main);
+}
+body:before {
+  opacity: .22;
+  background-image:
+    linear-gradient(#1976A51A 1px, transparent 1px),
+    linear-gradient(90deg, #1976A51A 1px, transparent 1px);
+}
+
+/* Sidebar dan identitas aplikasi */
+.sidebar {
+  background: linear-gradient(180deg, #12304A, #0D2438);
+  border-right-color: #294B65;
+}
+.brand { border-bottom-color: #34566F; }
+.brand-icon {
+  border-color: #45A6A0;
+  color: #72C9C0;
+  box-shadow: 0 0 18px #45A6A044;
+}
+.brand span { color: #8BD5CE; }
+.brand small, .caption, .heading small, .side-status>small,
+.ph small, .dh { color: #9BB8CB; }
+.sidebar nav a, .nav-link { color: #D4E2EC; }
+.sidebar nav a:hover, .sidebar nav a.active {
+  color: #FFFFFF;
+  background: #1976A544;
+  border-color: #45A6A088;
+  box-shadow: inset 3px 0 #45A6A0;
+}
+.side-status {
+  background: #183B55;
+  border-color: #3A607A;
+}
+.side-status h3, .side-status h3 i, .mode i { color: #72C9C0; }
+.side-status h3 i, .mode i {
+  background: #45A6A0;
+  box-shadow: 0 0 10px #45A6A0;
+}
+.side-status h3 em, .side-status p, .side-status b { color: #D4E2EC; }
+.sidebar footer, .main-footer { color: #8AA7BA; }
+
+/* Header */
+.topbar { border-bottom-color: var(--border-soft); }
+.clock b { color: var(--navy); }
+.clock span, .mode { color: var(--text-muted); }
+.separator { background: var(--border-soft); }
+.mode b {
+  color: var(--blue);
+  border-color: #1976A588;
+}
+.top-icon {
+  background: #FFFFFF;
+  border-color: var(--border-soft);
+  color: var(--blue);
+}
+.top-icon sup { background: var(--danger); }
+.user { color: var(--navy); }
+#menu { color: var(--blue); border-color: var(--border-soft); }
+
+/* Panel, kartu, dan area utama */
+.panel {
+  background: linear-gradient(145deg, #FFFFFF, #F6F9FB);
+  border-color: #D5E1E9;
+  box-shadow: 0 5px 20px #12304A0D;
+}
+.panel:after {
+  background: var(--teal);
+  box-shadow: 0 0 12px #45A6A055;
+}
+.hero {
+  background:
+    radial-gradient(ellipse at 76% 50%, #45A6A022, transparent 38%),
+    linear-gradient(120deg, #12304A, #1B5274);
+}
+.hero-copy>small, .hero label { color: #B8DCEB; }
+.hero h1 { color: #FFFFFF; text-shadow: 0 0 20px #45A6A044; }
+.hero h1 em { color: #72C9C0; }
+.hero p { color: #D5EAF2; }
+.hero code, .holo>small { color: #B0CBD9; }
+.globe {
+  border-color: #72C9C0;
+  color: #9AE0D9;
+  box-shadow: 0 0 28px #45A6A044, inset 0 0 25px #45A6A022;
+}
+.orbit { border-color: #72C9C066; }
+.scan { border-color: #72C9C044; border-top-color: #72C9C0; }
+
+/* Kartu statistik */
+.stat>i {
+  border-color: #1976A566;
+  color: var(--blue);
+  background: #EAF3F8;
+}
+.stat small { color: var(--text-muted); }
+.stat strong { color: var(--navy); }
+.stat sup, .stat label, .spark { color: var(--blue); }
+.ring {
+  color: var(--navy);
+  background: conic-gradient(var(--teal) 0 69%, #DCE8EE 69%);
+}
+.ring:before { background: #FFFFFF; }
+.ring.r31 { background: conic-gradient(#1976A5 0 31%, #DCE8EE 31%); }
+
+/* Grafik */
+.heading h2 { color: var(--navy); }
+.heading h2 em { color: var(--blue); }
+.heading select {
+  background: #FFFFFF;
+  color: var(--text-main);
+  border-color: var(--border-soft);
+}
+.legend, .note { color: var(--text-muted); }
+.legend b { color: var(--blue); }
+.bars, .age-bars {
+  border-bottom-color: #C9D9E3;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, #DCE8EF 36px);
+}
+.bar i, .age-bars b {
+  background: linear-gradient(#45A6A0, #1976A5);
+  box-shadow: 0 0 10px #1976A522;
+}
+.bar span, .age-bars span { color: var(--text-muted); }
+.donut {
+  background: conic-gradient(#1976A5 0 52%, #45A6A0 52%);
+  box-shadow: inset 0 0 0 20px #FFFFFF, 0 0 18px #1976A522;
+}
+.donut small { color: var(--text-muted); }
+.legend-list p { color: var(--text-muted); }
+.legend-list b { color: var(--navy); }
+
+/* Aktivitas, peta, dan indikator */
+.logs p { border-bottom-color: #E2EAF0; color: var(--text-main); }
+.logs i { background: var(--success); box-shadow: 0 0 8px #16A36A55; }
+.logs time { color: var(--text-muted); }
+.logs b { color: var(--blue); }
+.map-art svg { filter: drop-shadow(0 0 7px #1976A544); }
+.map-grid {
+  background:
+    radial-gradient(ellipse, #45A6A022, transparent 65%),
+    repeating-radial-gradient(ellipse, transparent 0 25px, #1976A522 26px 27px);
+}
+.map-art>small { color: var(--text-muted); }
+.gauges i {
+  background: conic-gradient(var(--teal) calc(var(--v)*1%), #DCE8EE 0);
+}
+.gauges i:before { background: #FFFFFF; }
+.gauges small { color: var(--text-muted); }
+.warning-text { color: #A66A13; }
+
+/* Notifikasi */
+.toast {
+  background: #12304A;
+  border-color: var(--teal);
+  color: #FFFFFF;
+  box-shadow: 0 0 18px #12304A22;
+}
+
+/* Judul halaman, input, tombol, dan tabel */
+.ph small { color: var(--blue); }
+.ph h2 { color: var(--navy); }
+.ph input, #dlg input, #dlg select, .set input, .set select,
+#dlg textarea, .set textarea, .fa input, .fa select, .fa textarea,
+.flt input, .flt select, .set2 input, .set2 select, .set2 textarea,
+.ac input, .fi {
+  background: #FFFFFF;
+  color: var(--text-main);
+  border-color: var(--border-soft);
+}
+.btn, #dlg button, .fa button {
+  background: var(--blue);
+  color: #FFFFFF;
+  border-color: var(--blue);
+}
+.btn:hover, #dlg button:hover, .fa button:hover { filter: brightness(1.06); }
+.btn.alt, #dlg button.alt, .fa button.alt {
+  background: #FFFFFF;
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.btn.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: #FFFFFF;
+}
+th { color: var(--blue); border-bottom-color: var(--border-soft); }
+td { border-bottom-color: #E5EDF2; color: var(--text-main); }
+.act button {
+  border-color: #B9D1DF;
+  color: var(--blue);
+  background: #FFFFFF;
+}
+.empty { color: var(--text-muted); }
+#dlg {
+  background: #FFFFFF;
+  color: var(--text-main);
+  border-color: var(--blue);
+}
+#dlg label, .set label, .set2 label, .af>label { color: #526B7D; }
+#dlg::backdrop { background: #12304A88; }
+.hb span { color: var(--text-muted); }
+.hb i { background: #DCE8EE; }
+.hb b { background: linear-gradient(90deg, #1976A5, #45A6A0); }
+.hb em { color: var(--blue); }
+.low { color: #A66A13; }
+
+/* Form perawatan / ambulans */
+.fa button:disabled { opacity: .5; }
+.af.lem {
+  background: #FFF8E5;
+  border-color: #E5B95C;
+  color: #5B4218;
+}
+.af.lem small, .fa .lem label { color: #76591F; }
+.fa .lem input[type=text], .fa .lem input[type=time] {
+  background: #FFFDF5;
+  color: #3B2E16;
+  border-color: #D8B65F;
+}
+.fg img { border-color: var(--border-soft); }
+
+/* Dashboard data dan kartu ringkasan */
+.dh { color: var(--blue); }
+.sc, .cp {
+  border-color: var(--border-soft);
+  background: linear-gradient(145deg, #FFFFFF, #F5F9FB);
+}
+.sc small { color: var(--blue); }
+.sc strong { color: var(--navy); }
+.sc span, .sc .bk { color: var(--text-muted); }
+.sc .bk { border-top-color: var(--border-soft); }
+.sc .bk b { color: var(--navy); }
+.hx polygon { fill: #EAF3F8; stroke: var(--blue); }
+.hx g { stroke: var(--blue); }
+.ch b { color: var(--navy); }
+.ch small { color: var(--text-muted); }
+.mt { background: #E6EEF3; }
+.mt i { background: linear-gradient(#45A6A0, #1976A5); box-shadow: 0 0 10px #1976A522; }
+.mc em { color: var(--blue); }
+.mc span { color: var(--text-muted); }
+.dn { box-shadow: 0 0 18px #1976A522; }
+.dn:before { background: #FFFFFF; }
+.dn small { color: var(--text-muted); }
+.lg small, .lg2 .big small { color: var(--text-muted); }
+.plh small { color: var(--text-muted); }
+.dt th { background: #EAF3F8; }
+.dt td { color: var(--text-main); }
+.dt tbody tr:hover { background: #EAF3F8; }
+.bd {
+  border-color: #1976A5;
+  background: #EAF3F8;
+  color: #155E83;
+}
+.th { border-color: var(--border-soft); background: #F3F7FA; }
+
+/* Login */
+#auth {
+  background: radial-gradient(ellipse at 18% 12%, #2B6B8B 0, #183D59 38%, #102B42 78%), #102B42;
+}
+.ac {
+  background: #FFFFFF;
+  border-color: #45A6A0;
+  color: var(--text-main);
+}
+.ac h2 { color: var(--navy); }
+.ac h2 em { color: var(--blue); }
+.ac label { color: #526B7D; }
+.ac input { background: #FFFFFF; color: var(--text-main); border-color: var(--border-soft); }
+.ac .btn { background: var(--blue); color: #FFFFFF; }
+.ac .er { color: var(--danger); }
+.tabs .tbt {
+  background: #FFFFFF;
+  border-color: var(--border-soft);
+  color: #526B7D;
+}
+.tabs .tbt.on {
+  background: var(--blue);
+  color: #FFFFFF;
+  border-color: var(--blue);
+}
+.set2 h3 { color: var(--navy); }
+.set2 .btn { background: var(--blue); color: #FFFFFF; }
+.set2 .btn.alt { background: #FFFFFF; color: var(--blue); }
+
+/* Desain login utama */
+.gp {
+  background: #12304ADD;
+  border-color: #FFFFFF55;
+  color: #FFFFFF;
+}
+.gp em { color: #8BD5CE; }
+.gp.gb {
+  background: #1976A5DD;
+  border-color: #8BD5CE;
+}
+.gt {
+  background: #12304AF2;
+  border-color: #72C9C0;
+  color: #FFFFFF;
+}
+.gt span { color: #9AE0D9; }
+.gc button {
+  background: #FFFFFF18;
+  border-color: #FFFFFF44;
+  color: #FFFFFF;
+}
+.gc button:hover { background: #FFFFFF2B; }
+.gh { color: #C0D7E3; }
+.ltag { color: #D8EAF2; }
+.ltag i { background: #72C9C0; }
+.lh { color: #FFFFFF; }
+.lst { color: #C0DCE8; }
+.lcard {
+  background: linear-gradient(145deg, #FFFFFF2B, #FFFFFF12);
+  border-color: #FFFFFF44;
+}
+.lcard .lk { color: #9AE0D9; }
+.lcard h2 { color: #FFFFFF; }
+.lcard .ls { color: #D4E4EC; }
+.lcard label { color: #EAF3F8; }
+.fi {
+  background: #FFFFFF1A;
+  border-color: #FFFFFF55;
+}
+.fi:focus-within {
+  border-color: #72C9C0;
+  box-shadow: 0 0 0 3px #72C9C022;
+}
+.fi span { color: #B9DCE5; }
+.fi input, .fi select { color: #FFFFFF; }
+.fi input::placeholder { color: #D0E0E8; }
+.fi select option { background: #12304A; color: #FFFFFF; }
+.eye { color: #9AE0D9; }
+.lrow a, .lsw a { color: #9AE0D9; }
+.lsw { color: #D4E4EC; }
+.lcard .er { color: #FFD0D2; }
+.lcard .er.ok { color: #9AE0D9; }
+.lcard .er.info { color: #E2EEF4; }
+.lbtn {
+  background: linear-gradient(90deg, #72C9C0, #45A6A0);
+  color: #12304A;
+  box-shadow: 0 8px 24px #45A6A055;
+}
+.lfoot { border-top-color: #FFFFFF33; }
+.lfoot b {
+  color: #B9EAE5;
+  background: #45A6A033;
+  border-color: #72C9C066;
+}
+.lfoot span { color: #D4E4EC; }
+
+/* Status semantik */
+.side-status .warn, .warning-text { color: var(--warning); }
+.btn.danger, .act button.delete { color: var(--danger); }
